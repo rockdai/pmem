@@ -568,6 +568,15 @@ small {
   position: relative;
   padding-bottom: 12px;
 }
+.note-editor > .code-block::before {
+  content: '';
+  position: absolute;
+  inset: -12px 0 100%;
+  cursor: text;
+}
+.note-editor > .code-block:first-child::before {
+  top: -20px;
+}
 .code-block-actions {
   position: absolute;
   top: 0;
@@ -612,7 +621,7 @@ small {
   position: absolute;
   top: 100%;
   left: 0;
-  min-width: 88px;
+  width: max-content;
   padding: 4px;
   background: var(--bg);
   border: 1px solid var(--ink);

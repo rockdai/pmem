@@ -291,11 +291,13 @@ test('code block handle opens a dismissible menu, copies verbatim and deletes on
   await block.hover();
   await expect(handle).toHaveCSS('opacity', '1');
   await handle.click();
-  await expect(menu.getByRole('menuitem')).toHaveText(['复制', '删除']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['复制', '在上方插入段落', '删除']);
   await expect(menu.getByRole('menuitem', { name: '复制' })).toBeFocused();
   await handle.click();
   await expect(menu).toBeHidden();
   await handle.click();
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('menuitem', { name: '在上方插入段落' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitem', { name: '删除' })).toBeFocused();
   await page.keyboard.press('Escape');
@@ -360,6 +362,52 @@ test('dragging the code block handle moves the whole block up and down and persi
     '  const x = 1;\n\nend  ',
   );
 });
+
+test('the code block menu inserts a paragraph above the only block on a narrow screen', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const body = '```ts\nconst x = 1;\n```';
+  const id = await openMarkdown(page, context, body);
+  const block = page.locator('.code-block');
+  await block.hover();
+  await block.getByRole('button', { name: '代码块操作' }).click();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(block.getByRole('menuitem', { name: '在上方插入段落' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(block.getByRole('menu')).toBeHidden();
+  await expect(page.locator('.note-editor')).toBeFocused();
+  await page.keyboard.insertText('示例');
+  await expect
+    .poll(async () => (await context.request.get(`/api/v1/notes/${id}`)).text())
+    .toBe('示例\n\n' + body);
+});
+
+for (const prefix of ['', '前文\n\n']) {
+  test(`clicking above a ${prefix ? 'middle' : 'leading'} code block creates a paragraph`, async ({
+    page,
+    context,
+  }) => {
+    const body = '```js\n  code\n\n```\n\n后文';
+    const id = await openMarkdown(page, context, prefix + body);
+    const block = page.locator('.code-block');
+    if (!prefix) await block.getByRole('button', { name: '收起' }).click();
+    const frame = (await block.locator('.code-block-frame').boundingBox())!;
+    await page.mouse.click(frame.x + 40, frame.y - 6);
+    await page.keyboard.insertText('说明');
+    await expect(page.locator('.note-editor > p')).toHaveText(
+      prefix ? ['前文', '说明', '后文'] : ['说明', '后文'],
+    );
+    await expect
+      .poll(async () => (await context.request.get(`/api/v1/notes/${id}`)).text())
+      .toBe(prefix + '说明\n\n' + body);
+    await page.reload();
+    await expect(page.locator('.note-editor > p:has(+ .code-block)')).toHaveText('说明');
+    expect(await block.locator('code').textContent()).toBe('  code\n');
+  });
+}
 
 for (const area of ['gap', 'editor', 'page']) {
   test(`clicking below a final code block in the ${area} enters a paragraph`, async ({

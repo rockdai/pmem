@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/core';
 import { canEdit, createEditor, safeLink } from './editor';
 import type { NoteController, ViewState } from './controller';
-import { focusAfterCodeBlock } from './code-block';
+import { focusBesideCodeBlock } from './code-block';
 const actions = [
   ['正文', (e: Editor) => e.chain().focus().setParagraph().run()],
   ['标题 1', (e: Editor) => e.chain().focus().toggleHeading({ level: 1 }).run()],
@@ -173,7 +173,7 @@ export function EditorView({
           if (
             dom instanceof HTMLElement &&
             event.clientY >= dom.getBoundingClientRect().bottom &&
-            focusAfterCodeBlock(e, position)
+            focusBesideCodeBlock(e, position, 'after')
           )
             event.preventDefault();
         }}
