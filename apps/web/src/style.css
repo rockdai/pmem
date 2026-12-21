@@ -565,21 +565,25 @@ small {
   margin: 0 0 12px;
 }
 .code-block {
+  --block-gap: 12px;
   position: relative;
-  padding-bottom: 12px;
+  padding-bottom: var(--block-gap);
 }
 .note-editor > .code-block::before {
   content: '';
   position: absolute;
-  inset: -12px 0 100%;
+  inset: calc(-1 * var(--block-gap)) 0 100%;
   cursor: text;
 }
 .note-editor > .code-block:first-child::before {
   top: -20px;
 }
 .code-block-actions {
+  --handle-size: 28px;
+  --icon-height: 15px;
   position: absolute;
-  top: 0;
+  top: calc((var(--icon-height) - var(--handle-size)) / 2);
+  bottom: var(--block-gap);
   right: 100%;
   user-select: none;
 }
@@ -587,11 +591,11 @@ small {
   z-index: 1;
 }
 .code-block-handle {
-  width: min(28px, var(--gutter));
-  height: 28px;
+  width: min(var(--handle-size), var(--gutter));
+  height: var(--handle-size);
   padding: 0;
   display: grid;
-  place-items: start center;
+  place-items: center;
   color: var(--muted);
   cursor: grab;
   opacity: 0;
@@ -600,9 +604,12 @@ small {
 .code-block-handle::before {
   content: '';
   width: 12px;
-  height: 18px;
+  height: var(--icon-height);
   background: radial-gradient(circle at 50% 1.5px, currentColor 1.5px, transparent 1.7px)
     0 0 / 6px 6px;
+}
+.code-block-handle:hover {
+  background: transparent;
 }
 .code-block-handle:active {
   cursor: grabbing;
@@ -619,7 +626,7 @@ small {
 }
 .code-block-menu {
   position: absolute;
-  top: 100%;
+  top: var(--handle-size);
   left: 0;
   width: max-content;
   padding: 4px;
