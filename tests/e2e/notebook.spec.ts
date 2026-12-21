@@ -249,7 +249,7 @@ test('code controls collapse, expand and copy without saving UI text', async ({
   expect(await (await page.request.get(`/api/v1/notes/${id}`)).text()).toBe(body);
 });
 
-test('the code block handle and its visible dots align with the top border', async ({
+test('the code block handle centers its dots with the first row at the top border', async ({
   page,
   context,
 }) => {
@@ -264,15 +264,42 @@ test('the code block handle and its visible dots align with the top border', asy
       const grip = (await handle.boundingBox())!;
       const frame = (await block.locator('.code-block-frame').boundingBox())!;
       expect(grip.x + grip.width).toBeLessThanOrEqual(frame.x);
-      expect(grip.y).toBe(frame.y);
+      expect(grip.height).toBe(28);
+      expect(grip.y + grip.height / 2).toBe(frame.y + 15 / 2);
       const clip = { x: grip.x, y: Math.ceil(frame.y), width: grip.width, height: 1 };
       const beforeHover = await page.screenshot({ clip });
-      await block.hover();
+      await page.mouse.move(grip.x + grip.width / 2, frame.y + frame.height - 2);
       await expect(handle).toHaveCSS('opacity', '1');
       expect(await page.screenshot({ clip })).not.toEqual(beforeHover);
+      await handle.hover();
+      await expect(handle).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
       await block.getByRole('button', { name: toggle }).click();
     }
   }
+});
+
+test('the left column reveals only its own code block handle and keeps the menu by the button', async ({
+  page,
+  context,
+}) => {
+  await openMarkdown(page, context, '```\none\ntwo\nthree\n```\n\n```\nnext\n```');
+  const handles = page.getByRole('button', { name: '代码块操作' });
+  const menu = page.getByRole('menu', { name: '代码块操作' });
+  const grip = (await handles.first().boundingBox())!;
+  const frame = (await page.locator('.code-block-frame').first().boundingBox())!;
+  const x = grip.x + grip.width / 2;
+  await page.mouse.move(x, frame.y + frame.height / 2);
+  await expect(handles.first()).toHaveCSS('opacity', '1');
+  await expect(handles.last()).toHaveCSS('opacity', '0');
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(menu).toBeHidden();
+  await page.mouse.move(x, frame.y + frame.height + 30);
+  await expect(handles.first()).toHaveCSS('opacity', '0');
+  await expect(handles.last()).toHaveCSS('opacity', '1');
+  await page.mouse.click(x, grip.y + 1);
+  await expect(menu).toBeVisible();
+  expect((await menu.boundingBox())!.y).toBe(grip.y + grip.height);
 });
 
 test('code block handle opens a dismissible menu, copies verbatim and deletes only that block', async ({
