@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Editor } from '@tiptap/core';
 import { canEdit, createEditor } from './editor';
-import { focusAfterCodeBlock } from './code-block';
+import { focusBesideCodeBlock } from './code-block';
 const live: Editor[] = [];
 function selectAll(editor: Editor, shortcut: string) {
   editor.view.dom.dispatchEvent(
@@ -21,6 +21,11 @@ function make(content: string, onChange: (body: string, meaningful: boolean) => 
   editor.commands.setContent(content, { contentType: 'markdown', emitUpdate: false });
   live.push(editor);
   return { editor, element };
+}
+function menuItem(block: Element, label: string) {
+  return [...block.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+    (button) => button.textContent === label,
+  )!;
 }
 function paste(editor: Editor, text: string, html = '') {
   const event = new Event('paste', { bubbles: true, cancelable: true });
@@ -422,7 +427,7 @@ describe('code block interactions', () => {
     });
     const before = editor.getMarkdown();
     block.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!.click();
-    block.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[1].click();
+    menuItem(block, '删除').click();
     expect(editor.getMarkdown()).toBe(['new', first, 'middle'].join('\n\n'));
     expect(editor.commands.undo()).toBe(true);
     expect(editor.getMarkdown()).toBe(before);
@@ -432,7 +437,7 @@ describe('code block interactions', () => {
     const { editor, element } = make('```\nonly\n```');
     const handle = element.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
     const menu = element.querySelector<HTMLElement>('[role="menu"]')!;
-    const remove = menu.querySelectorAll<HTMLButtonElement>('button')[1];
+    const remove = menuItem(menu, '删除');
     editor.setEditable(false);
     handle.click();
     expect(menu.hidden).toBe(true);
@@ -446,12 +451,43 @@ describe('code block interactions', () => {
     expect(editor.getMarkdown()).toBe('again');
   });
 
+  it.each(['', 'intro\n\n', '# Title\n\n', '```\nfirst\n```\n\n'])(
+    'inserts text before code without changing previous content: %s',
+    (prefix) => {
+      const code = '```js\n  keep\n\n```';
+      const changed = vi.fn();
+      const { editor, element } = make(prefix + code, changed);
+      const block = element.querySelector('.code-block:last-child')!;
+      const insert = () => {
+        block.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!.click();
+        menuItem(block, '在上方插入段落').click();
+      };
+      insert();
+      insert();
+      editor.commands.insertContent('说明');
+      expect(editor.getMarkdown()).toBe(prefix + '说明\n\n' + code);
+      expect(changed).toHaveBeenLastCalledWith(editor.getMarkdown(), true);
+      expect(editor.commands.undo()).toBe(true);
+      expect(editor.getMarkdown()).toBe(prefix + code);
+    },
+  );
+
+  it('lets ArrowUp at the very start enter a paragraph before the first code block', () => {
+    const { editor } = make('```\ncode\n```');
+    editor.commands.setTextSelection(1);
+    editor.view.dom.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
+    );
+    editor.commands.insertContent('intro');
+    expect(editor.getMarkdown()).toBe('intro\n\n```\ncode\n```');
+  });
+
   it.each(['', '\n\nafter', '\n\n```\nnext\n```'])(
     'enters a paragraph after code without changing nearby blocks: %s',
     (suffix) => {
       const { editor } = make(`\`\`\`\ncode\n\`\`\`${suffix}`);
       const first = editor.state.doc.firstChild!;
-      expect(focusAfterCodeBlock(editor, 0)).toBe(true);
+      expect(focusBesideCodeBlock(editor, 0, 'after')).toBe(true);
       expect(editor.state.selection.$from.parent.type.name).toBe('paragraph');
       editor.commands.insertContent('text');
       expect(editor.state.doc.firstChild).toEqual(first);
@@ -459,7 +495,7 @@ describe('code block interactions', () => {
         suffix === '\n\nafter' ? 'textafter' : 'text',
       );
       const count = editor.state.doc.childCount;
-      focusAfterCodeBlock(editor, 0);
+      focusBesideCodeBlock(editor, 0, 'after');
       expect(editor.state.doc.childCount).toBe(count);
       if (suffix.includes('next')) expect(editor.state.doc.lastChild!.textContent).toBe('next');
     },
@@ -468,7 +504,8 @@ describe('code block interactions', () => {
   it('does not insert paragraphs in a read-only editor', () => {
     const { editor } = make('```\ncode\n```');
     editor.setEditable(false);
-    expect(focusAfterCodeBlock(editor, 0)).toBe(false);
+    expect(focusBesideCodeBlock(editor, 0, 'before')).toBe(false);
+    expect(focusBesideCodeBlock(editor, 0, 'after')).toBe(false);
     expect(editor.state.doc.childCount).toBe(1);
   });
 });

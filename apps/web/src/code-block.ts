@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/core';
 import CodeBlock from '@tiptap/extension-code-block';
+import { closeHistory } from '@tiptap/pm/history';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -28,16 +29,19 @@ function groupCodeLines(doc: ProseMirrorNode) {
   return DecorationSet.create(doc, groups);
 }
 
-export function focusAfterCodeBlock(editor: Editor, position: number) {
+export function focusBesideCodeBlock(editor: Editor, position: number, side: 'before' | 'after') {
   if (!editor.isEditable) return false;
   const { state, view } = editor;
   const node = state.doc.nodeAt(position);
   if (node?.type.name !== 'codeBlock') return false;
-  const after = position + node.nodeSize;
+  const before = side === 'before';
+  const boundary = state.doc.resolve(before ? position : position + node.nodeSize);
+  const adjacent = before ? boundary.nodeBefore : boundary.nodeAfter;
+  const reuse = adjacent?.type.name === 'paragraph' && (!before || adjacent.content.size === 0);
   const tr = state.tr;
-  if (state.doc.nodeAt(after)?.type.name !== 'paragraph')
-    tr.insert(after, state.schema.nodes.paragraph.create());
-  tr.setSelection(TextSelection.create(tr.doc, after + 1));
+  if (!reuse) closeHistory(tr).insert(boundary.pos, state.schema.nodes.paragraph.create());
+  const cursor = before && reuse ? boundary.pos - 1 : boundary.pos + 1;
+  tr.setSelection(TextSelection.create(tr.doc, cursor));
   view.dispatch(tr);
   view.focus();
   return true;
@@ -87,7 +91,9 @@ function codeBlockActions(editor: Editor, getPos: () => number | undefined, onCo
     return button;
   };
   const copy = item('复制');
+  const insert = item('在上方插入段落');
   const remove = item('删除');
+  const items = [copy, insert, remove];
   dom.append(handle, menu);
 
   const dismiss = (event: Event) => {
@@ -111,7 +117,9 @@ function codeBlockActions(editor: Editor, getPos: () => number | undefined, onCo
       handle.focus();
       if (event.key === 'Tab') return;
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      (document.activeElement === copy ? remove : copy).focus();
+      const index = items.findIndex((button) => button === document.activeElement);
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      items[(index + step + items.length) % items.length].focus();
     } else return;
     event.preventDefault();
   };
@@ -119,6 +127,11 @@ function codeBlockActions(editor: Editor, getPos: () => number | undefined, onCo
     close();
     handle.focus();
     onCopy();
+  };
+  insert.onclick = () => {
+    close();
+    const pos = getPos();
+    if (pos !== undefined) focusBesideCodeBlock(editor, pos, 'before');
   };
   remove.onclick = () => {
     close();
@@ -170,7 +183,7 @@ export const NoteCodeBlock = CodeBlock.extend({
               event.clientY < dom.getBoundingClientRect().bottom
             )
               return false;
-            return focusAfterCodeBlock(this.editor, position);
+            return focusBesideCodeBlock(this.editor, position, 'after');
           },
         },
       }),
@@ -226,7 +239,8 @@ export const NoteCodeBlock = CodeBlock.extend({
       dom.onmousedown = (event) => {
         if (event.target !== dom || event.button !== 0) return;
         const position = getPos();
-        if (position !== undefined && focusAfterCodeBlock(editor, position))
+        const side = event.clientY < frame.getBoundingClientRect().top ? 'before' : 'after';
+        if (position !== undefined && focusBesideCodeBlock(editor, position, side))
           event.preventDefault();
       };
       return {
